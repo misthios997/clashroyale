@@ -1,0 +1,1008 @@
+<!-- game.html - Main Battle Game -->
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Royale Battle Arena - Battle</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Roboto+Condensed:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Roboto Condensed', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background: #0a0a0a;
+        }
+        
+        .fantasy-font {
+            font-family: 'Cinzel', serif;
+        }
+        
+        #gameCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        
+        .ui-overlay {
+            position: fixed;
+            pointer-events: none;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+        }
+        
+        .pointer-events-auto {
+            pointer-events: auto;
+        }
+        
+        .elixir-bar {
+            background: linear-gradient(90deg, #9333ea 0%, #7c3aed 50%, #6d28d9 100%);
+            box-shadow: 0 0 20px rgba(147, 51, 234, 0.5);
+        }
+        
+        .card-slot {
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        
+        .card-slot:hover {
+            transform: translateY(-10px);
+        }
+        
+        .card-slot.disabled {
+            opacity: 0.5;
+            filter: grayscale(100%);
+            cursor: not-allowed;
+        }
+        
+        .health-bar {
+            transition: width 0.3s ease-out;
+        }
+        
+        .damage-popup {
+            animation: floatUp 1s ease-out forwards;
+        }
+        
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-50px) scale(1.5); }
+        }
+        
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+        
+        .countdown {
+            font-size: 8rem;
+            text-shadow: 0 0 40px rgba(255, 215, 0, 0.8);
+            animation: pulse 1s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        
+        .tower-health {
+            background: rgba(0,0,0,0.7);
+            border: 2px solid #ffd700;
+            border-radius: 10px;
+            padding: 5px 15px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    
+    <!-- UI Overlay -->
+    <div class="ui-overlay flex flex-col justify-between p-4">
+        <!-- Top Bar -->
+        <div class="flex justify-between items-start">
+            <!-- Enemy Towers -->
+            <div class="flex gap-8">
+                <div class="tower-health">
+                    <div class="text-red-400 font-bold text-sm">ENEMY LEFT</div>
+                    <div class="w-32 h-4 bg-gray-700 rounded-full overflow-hidden">
+                        <div id="enemyLeftTower" class="health-bar h-full bg-red-500" style="width: 100%"></div>
+                    </div>
+                    <div class="text-center text-xs mt-1" id="enemyLeftHp">2400</div>
+                </div>
+                <div class="tower-health">
+                    <div class="text-red-400 font-bold text-sm">ENEMY KING</div>
+                    <div class="w-40 h-6 bg-gray-700 rounded-full overflow-hidden border-2 border-yellow-500">
+                        <div id="enemyKingTower" class="health-bar h-full bg-gradient-to-r from-red-600 to-red-400" style="width: 100%"></div>
+                    </div>
+                    <div class="text-center text-xs mt-1" id="enemyKingHp">4000</div>
+                </div>
+                <div class="tower-health">
+                    <div class="text-red-400 font-bold text-sm">ENEMY RIGHT</div>
+                    <div class="w-32 h-4 bg-gray-700 rounded-full overflow-hidden">
+                        <div id="enemyRightTower" class="health-bar h-full bg-red-500" style="width: 100%"></div>
+                    </div>
+                    <div class="text-center text-xs mt-1" id="enemyRightHp">2400</div>
+                </div>
+            </div>
+            
+            <!-- Timer -->
+            <div class="fantasy-font text-4xl font-bold text-white bg-black/50 px-6 py-2 rounded-full border-2 border-yellow-500">
+                <span id="timer">3:00</span>
+            </div>
+        </div>
+        
+        <!-- Countdown Overlay -->
+        <div id="countdown" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="countdown fantasy-font font-black text-yellow-400">3</div>
+        </div>
+        
+        <!-- Bottom Section -->
+        <div class="flex flex-col items-center gap-4 mb-4 pointer-events-auto">
+            <!-- Player Towers -->
+            <div class="flex gap-8 mb-4">
+                <div class="tower-health">
+                    <div class="text-blue-400 font-bold text-sm">YOUR LEFT</div>
+                    <div class="w-32 h-4 bg-gray-700 rounded-full overflow-hidden">
+                        <div id="playerLeftTower" class="health-bar h-full bg-blue-500" style="width: 100%"></div>
+                    </div>
+                    <div class="text-center text-xs mt-1" id="playerLeftHp">2400</div>
+                </div>
+                <div class="tower-health">
+                    <div class="text-blue-400 font-bold text-sm">YOUR KING</div>
+                    <div class="w-40 h-6 bg-gray-700 rounded-full overflow-hidden border-2 border-yellow-500">
+                        <div id="playerKingTower" class="health-bar h-full bg-gradient-to-r from-blue-600 to-blue-400" style="width: 100%"></div>
+                    </div>
+                    <div class="text-center text-xs mt-1" id="playerKingHp">4000</div>
+                </div>
+                <div class="tower-health">
+                    <div class="text-blue-400 font-bold text-sm">YOUR RIGHT</div>
+                    <div class="w-32 h-4 bg-gray-700 rounded-full overflow-hidden">
+                        <div id="playerRightTower" class="health-bar h-full bg-blue-500" style="width: 100%"></div>
+                    </div>
+                    <div class="text-center text-xs mt-1" id="playerRightHp">2400</div>
+                </div>
+            </div>
+            
+            <!-- Elixir Bar -->
+            <div class="w-full max-w-2xl">
+                <div class="flex justify-between text-sm font-bold mb-1">
+                    <span class="text-purple-400">ELIXIR</span>
+                    <span id="elixirText" class="text-purple-300">0/10</span>
+                </div>
+                <div class="h-6 bg-gray-800 rounded-full overflow-hidden border-2 border-purple-500 relative">
+                    <div id="elixirBar" class="elixir-bar h-full transition-all duration-300" style="width: 0%"></div>
+                    <div class="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">
+                        <span id="elixirAmount">0</span>/10
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Cards -->
+            <div id="cardHand" class="flex gap-2 justify-center">
+                <!-- Cards rendered here -->
+            </div>
+            
+            <!-- Next Card -->
+            <div class="flex items-center gap-2">
+                <span class="text-sm text-gray-400">Next:</span>
+                <div id="nextCard" class="w-16 h-20 bg-gray-800 rounded border border-gray-600 flex items-center justify-center text-2xl opacity-50">
+                    ?
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Game Over Modal -->
+    <div id="gameOverModal" class="fixed inset-0 bg-black/90 flex items-center justify-center hidden z-50">
+        <div class="text-center">
+            <h1 id="gameOverTitle" class="fantasy-font text-6xl font-bold mb-4">VICTORY!</h1>
+            <p id="gameOverText" class="text-2xl mb-8 text-gray-300">You destroyed the enemy towers!</p>
+            <button onclick="location.href='index.html'" class="fantasy-font text-xl bg-gradient-to-r from-yellow-500 to-orange-600 px-8 py-3 rounded-full hover:scale-105 transition-transform">
+                Play Again
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Game State
+        const gameState = {
+            elixir: 5,
+            maxElixir: 10,
+            time: 180,
+            isPlaying: false,
+            playerTowers: {
+                left: { hp: 2400, maxHp: 2400, x: -15, z: 20 },
+                king: { hp: 4000, maxHp: 4000, x: 0, z: 25 },
+                right: { hp: 2400, maxHp: 2400, x: 15, z: 20 }
+            },
+            enemyTowers: {
+                left: { hp: 2400, maxHp: 2400, x: -15, z: -20 },
+                king: { hp: 4000, maxHp: 4000, x: 0, z: -25 },
+                right: { hp: 2400, maxHp: 2400, x: 15, z: -20 }
+            },
+            units: [],
+            projectiles: [],
+            playerDeck: [],
+            hand: [],
+            nextCard: null,
+            selectedCard: null
+        };
+
+        // Load deck
+        const savedDeck = localStorage.getItem('playerDeck');
+        if (savedDeck) {
+            gameState.playerDeck = JSON.parse(savedDeck);
+        } else {
+            // Default deck
+            gameState.playerDeck = [
+                { id: 1, name: "Knight", elixir: 3, icon: "⚔️", color: 0x9ca3af, type: "troop", hp: 1500, damage: 150, speed: 2 },
+                { id: 2, name: "Archer", elixir: 3, icon: "🏹", color: 0xf472b6, type: "troop", hp: 300, damage: 100, speed: 3, range: 10 },
+                { id: 3, name: "Giant", elixir: 5, icon: "🗿", color: 0x3b82f6, type: "troop", hp: 3500, damage: 200, speed: 1 },
+                { id: 4, name: "Fireball", elixir: 4, icon: "🔥", color: 0xef4444, type: "spell", damage: 600 },
+                { id: 5, name: "Dragon", elixir: 4, icon: "🐉", color: 0xa855f7, type: "troop", hp: 1000, damage: 180, speed: 3, flying: true },
+                { id: 6, name: "Wizard", elixir: 5, icon: "🔮", color: 0x8b5cf6, type: "troop", hp: 600, damage: 250, speed: 2, range: 8 },
+                { id: 7, name: "Arrows", elixir: 3, icon: "🏹", color: 0x9ca3af, type: "spell", damage: 250 },
+                { id: 8, name: "Cannon", elixir: 3, icon: "🔫", color: 0x9ca3af, type: "building", hp: 800, damage: 150, range: 8 }
+            ];
+        }
+
+        // Three.js Setup
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.Fog(0x1a1a2e, 20, 100);
+        
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 40, 50);
+        camera.lookAt(0, 0, 0);
+        
+        const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gameCanvas'), antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+        scene.add(ambientLight);
+        
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(10, 50, 20);
+        dirLight.castShadow = true;
+        dirLight.shadow.camera.left = -50;
+        dirLight.shadow.camera.right = 50;
+        dirLight.shadow.camera.top = 50;
+        dirLight.shadow.camera.bottom = -50;
+        scene.add(dirLight);
+
+        // Arena
+        const arenaGeometry = new THREE.PlaneGeometry(60, 80);
+        const arenaMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0x2d3748,
+            roughness: 0.8,
+            metalness: 0.2
+        });
+        const arena = new THREE.Mesh(arenaGeometry, arenaMaterial);
+        arena.rotation.x = -Math.PI / 2;
+        arena.receiveShadow = true;
+        scene.add(arena);
+
+        // River
+        const riverGeometry = new THREE.PlaneGeometry(60, 10);
+        const riverMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0x3182ce,
+            transparent: true,
+            opacity: 0.8,
+            roughness: 0.1
+        });
+        const river = new THREE.Mesh(riverGeometry, riverMaterial);
+        river.rotation.x = -Math.PI / 2;
+        river.position.y = 0.1;
+        scene.add(river);
+
+        // Tower Models
+        function createTower(x, z, isPlayer) {
+            const group = new THREE.Group();
+            
+            // Base
+            const baseGeo = new THREE.CylinderGeometry(3, 4, 2, 8);
+            const baseMat = new THREE.MeshStandardMaterial({ color: isPlayer ? 0x3b82f6 : 0xef4444 });
+            const base = new THREE.Mesh(baseGeo, baseMat);
+            base.position.y = 1;
+            base.castShadow = true;
+            group.add(base);
+            
+            // Tower body
+            const bodyGeo = new THREE.CylinderGeometry(2.5, 3, 6, 8);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4a5568 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 5;
+            body.castShadow = true;
+            group.add(body);
+            
+            // Roof
+            const roofGeo = new THREE.ConeGeometry(3.5, 3, 8);
+            const roofMat = new THREE.MeshStandardMaterial({ color: isPlayer ? 0x1e40af : 0xdc2626 });
+            const roof = new THREE.Mesh(roofGeo, roofMat);
+            roof.position.y = 9.5;
+            roof.castShadow = true;
+            group.add(roof);
+            
+            // Flag
+            const poleGeo = new THREE.CylinderGeometry(0.1, 0.1, 4);
+            const poleMat = new THREE.MeshStandardMaterial({ color: 0x718096 });
+            const pole = new THREE.Mesh(poleGeo, poleMat);
+            pole.position.y = 12;
+            group.add(pole);
+            
+            const flagGeo = new THREE.BoxGeometry(2, 1.2, 0.1);
+            const flagMat = new THREE.MeshStandardMaterial({ color: isPlayer ? 0x60a5fa : 0xf87171 });
+            const flag = new THREE.Mesh(flagGeo, flagMat);
+            flag.position.set(1, 13, 0);
+            group.add(flag);
+            
+            group.position.set(x, 0, z);
+            scene.add(group);
+            return group;
+        }
+
+        // Create Towers
+        const towerMeshes = {
+            playerLeft: createTower(-15, 20, true),
+            playerKing: createTower(0, 25, true),
+            playerRight: createTower(15, 20, true),
+            enemyLeft: createTower(-15, -20, false),
+            enemyKing: createTower(0, -25, false),
+            enemyRight: createTower(15, -20, false)
+        };
+
+        // Unit Models
+        function createUnitMesh(card, isPlayer) {
+            const group = new THREE.Group();
+            const color = card.color || 0xffffff;
+            
+            if (card.name === "Knight") {
+                // Body
+                const body = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.8, 0.8, 2, 8),
+                    new THREE.MeshStandardMaterial({ color: color })
+                );
+                body.position.y = 1;
+                body.castShadow = true;
+                group.add(body);
+                
+                // Head
+                const head = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.6, 8, 8),
+                    new THREE.MeshStandardMaterial({ color: 0xffdbac })
+                );
+                head.position.y = 2.5;
+                group.add(head);
+                
+                // Helmet
+                const helmet = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.7, 1, 8),
+                    new THREE.MeshStandardMaterial({ color: 0x718096 })
+                );
+                helmet.position.y = 3;
+                group.add(helmet);
+                
+                // Sword
+                const sword = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.2, 3, 0.1),
+                    new THREE.MeshStandardMaterial({ color: 0xc0c0c0 })
+                );
+                sword.position.set(1, 2, 0);
+                sword.rotation.z = -0.3;
+                group.add(sword);
+                
+            } else if (card.name === "Archer") {
+                // Body
+                const body = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.6, 0.6, 1.8, 8),
+                    new THREE.MeshStandardMaterial({ color: color })
+                );
+                body.position.y = 0.9;
+                group.add(body);
+                
+                // Head
+                const head = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.5, 8, 8),
+                    new THREE.MeshStandardMaterial({ color: 0xffdbac })
+                );
+                head.position.y = 2.2;
+                group.add(head);
+                
+                // Bow
+                const bow = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.8, 0.1, 8, 16, Math.PI),
+                    new THREE.MeshStandardMaterial({ color: 0x8b4513 })
+                );
+                bow.position.set(-0.8, 1.5, 0);
+                bow.rotation.z = Math.PI / 2;
+                group.add(bow);
+                
+            } else if (card.name === "Giant") {
+                // Large body
+                const body = new THREE.Mesh(
+                    new THREE.CylinderGeometry(1.5, 1.5, 3, 8),
+                    new THREE.MeshStandardMaterial({ color: color })
+                );
+                body.position.y = 1.5;
+                group.add(body);
+                
+                // Head
+                const head = new THREE.Mesh(
+                    new THREE.SphereGeometry(1, 8, 8),
+                    new THREE.MeshStandardMaterial({ color: 0xffdbac })
+                );
+                head.position.y = 3.5;
+                group.add(head);
+                
+                // Club
+                const club = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.3, 0.5, 2, 8),
+                    new THREE.MeshStandardMaterial({ color: 0x5d4037 })
+                );
+                club.position.set(1.5, 2, 0);
+                group.add(club);
+                
+            } else if (card.name === "Dragon") {
+                // Body
+                const body = new THREE.Mesh(
+                    new THREE.ConeGeometry(1, 3, 8),
+                    new THREE.MeshStandardMaterial({ color: color })
+                );
+                body.rotation.z = -Math.PI / 2;
+                body.position.y = 2;
+                group.add(body);
+                
+                // Wings
+                const wingGeo = new THREE.BufferGeometry();
+                const wingVertices = new Float32Array([
+                    0, 0, 0,  2, 1, 0,  0, 2, 0,
+                    0, 0, 0,  0, 2, 0,  -2, 1, 0
+                ]);
+                wingGeo.setAttribute('position', new THREE.BufferAttribute(wingVertices, 3));
+                const wings = new THREE.Mesh(wingGeo, new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide }));
+                wings.position.y = 2;
+                group.add(wings);
+                
+                // Head
+                const head = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.6, 1.5, 8),
+                    new THREE.MeshStandardMaterial({ color: 0xff6b35 })
+                );
+                head.rotation.z = -Math.PI / 2;
+                head.position.set(2, 2, 0);
+                group.add(head);
+                
+            } else if (card.name === "Wizard") {
+                // Robe
+                const robe = new THREE.Mesh(
+                    new THREE.ConeGeometry(1, 2.5, 8),
+                    new THREE.MeshStandardMaterial({ color: color })
+                );
+                robe.position.y = 1.25;
+                group.add(robe);
+                
+                // Head
+                const head = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.6, 8, 8),
+                    new THREE.MeshStandardMaterial({ color: 0xffdbac })
+                );
+                head.position.y = 2.8;
+                group.add(head);
+                
+                // Hat
+                const hat = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.8, 1.5, 8),
+                    new THREE.MeshStandardMaterial({ color: 0x1a1a2e })
+                );
+                hat.position.y = 3.5;
+                group.add(hat);
+                
+                // Staff
+                const staff = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.1, 0.1, 3),
+                    new THREE.MeshStandardMaterial({ color: 0x8b4513 })
+                );
+                staff.position.set(1, 1.5, 0);
+                group.add(staff);
+                
+            } else {
+                // Default unit
+                const body = new THREE.Mesh(
+                    new THREE.CapsuleGeometry(0.7, 1.5, 4, 8),
+                    new THREE.MeshStandardMaterial({ color: color })
+                );
+                body.position.y = 1.5;
+                group.add(body);
+            }
+            
+            // Health bar
+            const healthBg = new THREE.Mesh(
+                new THREE.PlaneGeometry(2, 0.3),
+                new THREE.MeshBasicMaterial({ color: 0x000000 })
+            );
+            healthBg.position.y = 4;
+            group.add(healthBg);
+            
+            const healthBar = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.9, 0.25),
+                new THREE.MeshBasicMaterial({ color: isPlayer ? 0x00ff00 : 0xff0000 })
+            );
+            healthBar.position.set(0, 4, 0.01);
+            group.add(healthBar);
+            
+            return { mesh: group, healthBar: healthBar };
+        }
+
+        // Projectile
+        function createProjectile(startPos, targetPos, color) {
+            const geo = new THREE.SphereGeometry(0.3, 8, 8);
+            const mat = new THREE.MeshBasicMaterial({ color: color });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.copy(startPos);
+            scene.add(mesh);
+            
+            return {
+                mesh: mesh,
+                target: targetPos,
+                speed: 0.5,
+                damage: 100
+            };
+        }
+
+        // Audio
+        let bgMusic;
+        const shootSound = new Tone.MembraneSynth().toDestination();
+        const hitSound = new Tone.NoiseSynth().toDestination();
+        const spawnSound = new Tone.PolySynth(Tone.Synth).toDestination();
+
+        function initAudio() {
+            bgMusic = new Tone.Loop(time => {
+                spawnMusic.triggerAttackRelease(["C3", "E3", "G3"], "8n", time);
+            }, "4n");
+        }
+
+        // Game Logic
+        function initGame() {
+            // Shuffle deck
+            gameState.playerDeck = [...gameState.playerDeck].sort(() => Math.random() - 0.5);
+            
+            // Draw initial hand
+            for (let i = 0; i < 4; i++) {
+                gameState.hand.push(gameState.playerDeck.pop());
+            }
+            gameState.nextCard = gameState.playerDeck.pop();
+            
+            renderHand();
+            startCountdown();
+        }
+
+        function renderHand() {
+            const container = document.getElementById('cardHand');
+            container.innerHTML = '';
+            
+            gameState.hand.forEach((card, index) => {
+                const cardEl = document.createElement('div');
+                const canAfford = gameState.elixir >= card.elixir;
+                
+                cardEl.className = `card-slot w-20 h-28 bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg border-2 ${canAfford ? 'border-purple-500 cursor-pointer' : 'border-gray-600 disabled'} flex flex-col items-center justify-center relative overflow-hidden`;
+                cardEl.innerHTML = `
+                    <div class="absolute top-1 right-1 elixir-bg w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold">${card.elixir}</div>
+                    <div class="text-3xl mb-1">${card.icon}</div>
+                    <div class="text-xs font-bold text-center">${card.name}</div>
+                    <div class="text-xs text-gray-400">${card.type}</div>
+                `;
+                
+                if (canAfford) {
+                    cardEl.addEventListener('click', () => selectCard(index));
+                }
+                
+                container.appendChild(cardEl);
+            });
+            
+            // Update next card
+            if (gameState.nextCard) {
+                document.getElementById('nextCard').innerHTML = `
+                    <div class="text-2xl">${gameState.nextCard.icon}</div>
+                `;
+            }
+        }
+
+        function selectCard(index) {
+            if (gameState.selectedCard === index) {
+                gameState.selectedCard = null;
+                renderHand();
+            } else {
+                gameState.selectedCard = index;
+                renderHand();
+                // Highlight selected
+                const cards = document.getElementById('cardHand').children;
+                cards[index].style.border = '3px solid #ffd700';
+                cards[index].style.transform = 'translateY(-20px)';
+            }
+        }
+
+        function spawnUnit(card, x, z) {
+            const unitData = createUnitMesh(card, true);
+            const unit = {
+                mesh: unitData.mesh,
+                healthBar: unitData.healthBar,
+                card: card,
+                hp: card.hp || 1000,
+                maxHp: card.hp || 1000,
+                damage: card.damage || 100,
+                speed: card.speed || 2,
+                isPlayer: true,
+                target: null,
+                attackCooldown: 0,
+                x: x,
+                z: z
+            };
+            
+            unit.mesh.position.set(x, card.flying ? 8 : 0, z);
+            scene.add(unit.mesh);
+            gameState.units.push(unit);
+            
+            // Animation
+            spawnSound.triggerAttackRelease(["C5", "E5"], "16n");
+            
+            // Remove from hand and draw new
+            gameState.hand.splice(gameState.selectedCard, 1);
+            gameState.hand.push(gameState.nextCard);
+            gameState.nextCard = gameState.playerDeck.length > 0 ? gameState.playerDeck.pop() : null;
+            gameState.selectedCard = null;
+            
+            // Deduct elixir
+            gameState.elixir -= card.elixir;
+            updateElixir();
+            renderHand();
+        }
+
+        function botAI() {
+            if (Math.random() > 0.02) return; // 2% chance per frame
+            
+            const botCards = [
+                { name: "Knight", elixir: 3, icon: "⚔️", color: 0x9ca3af, hp: 1500, damage: 150, speed: 2 },
+                { name: "Archer", elixir: 3, icon: "🏹", color: 0xf472b6, hp: 300, damage: 100, speed: 3, range: 10 },
+                { name: "Giant", elixir: 5, icon: "🗿", color: 0x3b82f6, hp: 3500, damage: 200, speed: 1 }
+            ];
+            
+            const card = botCards[Math.floor(Math.random() * botCards.length)];
+            const x = (Math.random() - 0.5) * 20;
+            const z = -10 - Math.random() * 10;
+            
+            const unitData = createUnitMesh(card, false);
+            const unit = {
+                mesh: unitData.mesh,
+                healthBar: unitData.healthBar,
+                card: card,
+                hp: card.hp,
+                maxHp: card.hp,
+                damage: card.damage,
+                speed: card.speed,
+                isPlayer: false,
+                target: null,
+                attackCooldown: 0,
+                x: x,
+                z: z
+            };
+            
+            unit.mesh.position.set(x, 0, z);
+            unit.mesh.rotation.y = Math.PI; // Face player
+            scene.add(unit.mesh);
+            gameState.units.push(unit);
+        }
+
+        function updateUnits() {
+            gameState.units.forEach((unit, index) => {
+                if (unit.hp <= 0) {
+                    scene.remove(unit.mesh);
+                    gameState.units.splice(index, 1);
+                    return;
+                }
+                
+                // Find target
+                if (!unit.target || unit.target.hp <= 0) {
+                    if (unit.isPlayer) {
+                        // Find nearest enemy unit or tower
+                        let nearest = null;
+                        let minDist = Infinity;
+                        
+                        // Check enemy units
+                        gameState.units.forEach(u => {
+                            if (!u.isPlayer) {
+                                const dist = Math.hypot(u.mesh.position.x - unit.mesh.position.x, u.mesh.position.z - unit.mesh.position.z);
+                                if (dist < minDist) {
+                                    minDist = dist;
+                                    nearest = u;
+                                }
+                            }
+                        });
+                        
+                        // Check towers
+                        if (!nearest) {
+                            const towers = gameState.enemyTowers;
+                            Object.values(towers).forEach(tower => {
+                                if (tower.hp > 0) {
+                                    const dist = Math.hypot(tower.x - unit.mesh.position.x, tower.z - unit.mesh.position.z);
+                                    if (dist < minDist) {
+                                        minDist = dist;
+                                        nearest = { ...tower, isTower: true };
+                                    }
+                                }
+                            });
+                        }
+                        
+                        unit.target = nearest;
+                    } else {
+                        // Bot targeting
+                        let nearest = null;
+                        let minDist = Infinity;
+                        
+                        gameState.units.forEach(u => {
+                            if (u.isPlayer) {
+                                const dist = Math.hypot(u.mesh.position.x - unit.mesh.position.x, u.mesh.position.z - unit.mesh.position.z);
+                                if (dist < minDist) {
+                                    minDist = dist;
+                                    nearest = u;
+                                }
+                            }
+                        });
+                        
+                        if (!nearest) {
+                            const towers = gameState.playerTowers;
+                            Object.values(towers).forEach(tower => {
+                                if (tower.hp > 0) {
+                                    const dist = Math.hypot(tower.x - unit.mesh.position.x, tower.z - unit.mesh.position.z);
+                                    if (dist < minDist) {
+                                        minDist = dist;
+                                        nearest = { ...tower, isTower: true };
+                                    }
+                                }
+                            });
+                        }
+                        
+                        unit.target = nearest;
+                    }
+                }
+                
+                // Move or attack
+                if (unit.target) {
+                    const targetX = unit.target.mesh ? unit.target.mesh.position.x : unit.target.x;
+                    const targetZ = unit.target.mesh ? unit.target.mesh.position.z : unit.target.z;
+                    const dist = Math.hypot(targetX - unit.mesh.position.x, targetZ - unit.mesh.position.z);
+                    const attackRange = unit.card.range || 1.5;
+                    
+                    if (dist > attackRange) {
+                        // Move
+                        const dx = (targetX - unit.mesh.position.x) / dist;
+                        const dz = (targetZ - unit.mesh.position.z) / dist;
+                        unit.mesh.position.x += dx * unit.speed * 0.1;
+                        unit.mesh.position.z += dz * unit.speed * 0.1;
+                        
+                        // Face target
+                        unit.mesh.lookAt(targetX, unit.mesh.position.y, targetZ);
+                        
+                        // Walk animation
+                        unit.mesh.position.y = Math.abs(Math.sin(Date.now() * 0.01)) * 0.3 + (unit.card.flying ? 8 : 0);
+                    } else {
+                        // Attack
+                        if (unit.attackCooldown <= 0) {
+                            unit.attackCooldown = 60; // 1 second at 60fps
+                            
+                            // Attack animation
+                            unit.mesh.scale.set(1.2, 1.2, 1.2);
+                            setTimeout(() => unit.mesh.scale.set(1, 1, 1), 200);
+                            
+                            // Deal damage
+                            if (unit.target.isTower) {
+                                if (unit.isPlayer) {
+                                    const towerKey = Object.keys(gameState.enemyTowers).find(k => gameState.enemyTowers[k] === unit.target);
+                                    if (towerKey) damageTower('enemy', towerKey, unit.damage);
+                                } else {
+                                    const towerKey = Object.keys(gameState.playerTowers).find(k => gameState.playerTowers[k] === unit.target);
+                                    if (towerKey) damageTower('player', towerKey, unit.damage);
+                                }
+                            } else {
+                                unit.target.hp -= unit.damage;
+                                updateUnitHealthBar(unit.target);
+                                showDamage(unit.target.mesh.position, unit.damage);
+                            }
+                            
+                            shootSound.triggerAttackRelease("C2", "32n");
+                        }
+                    }
+                }
+                
+                if (unit.attackCooldown > 0) unit.attackCooldown--;
+                
+                // Update health bar
+                const healthPercent = unit.hp / unit.maxHp;
+                unit.healthBar.scale.x = Math.max(0.01, healthPercent);
+            });
+        }
+
+        function damageTower(side, towerKey, damage) {
+            const tower = gameState[`${side}Towers`][towerKey];
+            tower.hp -= damage;
+            
+            const percent = (tower.hp / tower.maxHp) * 100;
+            const barId = `${side}${towerKey.charAt(0).toUpperCase() + towerKey.slice(1)}Tower`;
+            const hpId = `${side}${towerKey.charAt(0).toUpperCase() + towerKey.slice(1)}Hp`;
+            
+            document.getElementById(barId).style.width = `${Math.max(0, percent)}%`;
+            document.getElementById(hpId).textContent = Math.max(0, Math.floor(tower.hp));
+            
+            // Shake effect
+            const meshKey = `${side}${towerKey.charAt(0).toUpperCase() + towerKey.slice(1)}`;
+            towerMeshes[meshKey].position.y = 1;
+            setTimeout(() => towerMeshes[meshKey].position.y = 0, 100);
+            
+            hitSound.triggerAttackRelease("16n");
+            
+            checkGameOver();
+        }
+
+        function updateUnitHealthBar(unit) {
+            const percent = unit.hp / unit.maxHp;
+            unit.healthBar.scale.x = Math.max(0.01, percent);
+        }
+
+        function showDamage(position, amount) {
+            const div = document.createElement('div');
+            div.className = 'damage-popup fixed text-2xl font-bold text-white pointer-events-none';
+            div.style.left = '50%';
+            div.style.top = '50%';
+            div.style.textShadow = '0 0 10px red';
+            div.textContent = `-${amount}`;
+            document.body.appendChild(div);
+            
+            // Project 3D position to 2D
+            const vector = position.clone();
+            vector.project(camera);
+            const x = (vector.x * .5 + .5) * window.innerWidth;
+            const y = (-(vector.y * .5) + .5) * window.innerHeight;
+            
+            div.style.left = `${x}px`;
+            div.style.top = `${y}px`;
+            
+            setTimeout(() => div.remove(), 1000);
+        }
+
+        function updateElixir() {
+            document.getElementById('elixirBar').style.width = `${(gameState.elixir / gameState.maxElixir) * 100}%`;
+            document.getElementById('elixirAmount').textContent = Math.floor(gameState.elixir);
+            document.getElementById('elixirText').textContent = `${Math.floor(gameState.elixir)}/10`;
+            
+            // Update card availability
+            renderHand();
+        }
+
+        function checkGameOver() {
+            const playerKingDead = gameState.playerTowers.king.hp <= 0;
+            const enemyKingDead = gameState.enemyTowers.king.hp <= 0;
+            
+            if (playerKingDead || enemyKingDead) {
+                gameState.isPlaying = false;
+                const modal = document.getElementById('gameOverModal');
+                const title = document.getElementById('gameOverTitle');
+                const text = document.getElementById('gameOverText');
+                
+                if (enemyKingDead) {
+                    title.textContent = "VICTORY!";
+                    title.className = "fantasy-font text-6xl font-bold mb-4 text-yellow-400";
+                    text.textContent = "You destroyed the enemy King Tower!";
+                } else {
+                    title.textContent = "DEFEAT!";
+                    title.className = "fantasy-font text-6xl font-bold mb-4 text-red-500";
+                    text.textContent = "Your King Tower has fallen!";
+                }
+                
+                modal.classList.remove('hidden');
+            }
+        }
+
+        function startCountdown() {
+            let count = 3;
+            const countdownEl = document.getElementById('countdown');
+            const numberEl = countdownEl.querySelector('div');
+            
+            const interval = setInterval(() => {
+                numberEl.textContent = count;
+                if (count === 0) {
+                    clearInterval(interval);
+                    countdownEl.style.display = 'none';
+                    gameState.isPlaying = true;
+                    gameLoop();
+                }
+                count--;
+            }, 1000);
+        }
+
+        function gameLoop() {
+            if (!gameState.isPlaying) return;
+            
+            // Elixir generation
+            if (gameState.elixir < gameState.maxElixir) {
+                gameState.elixir += 0.05; // 1 elixir per 2 seconds
+                updateElixir();
+            }
+            
+            // Timer
+            gameState.time -= 1/60;
+            const minutes = Math.floor(gameState.time / 60);
+            const seconds = Math.floor(gameState.time % 60);
+            document.getElementById('timer').textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+            
+            if (gameState.time <= 0) {
+                // Sudden death or tie
+                if (gameState.enemyTowers.king.hp < gameState.playerTowers.king.hp) {
+                    damageTower('enemy', 'king', 9999);
+                } else {
+                    damageTower('player', 'king', 9999);
+                }
+            }
+            
+            botAI();
+            updateUnits();
+            
+            renderer.render(scene, camera);
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Mouse/Touch handling for card placement
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function onPointerDown(event) {
+            if (!gameState.isPlaying || gameState.selectedCard === null) return;
+            
+            const clientX = event.clientX || event.touches[0].clientX;
+            const clientY = event.clientY || event.touches[0].clientY;
+            
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+            
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObject(arena);
+            
+            if (intersects.length > 0) {
+                const point = intersects[0].point;
+                // Only allow placement in player half (z > 0)
+                if (point.z > 5 && point.z < 35 && Math.abs(point.x) < 25) {
+                    const card = gameState.hand[gameState.selectedCard];
+                    if (gameState.elixir >= card.elixir) {
+                        spawnUnit(card, point.x, point.z);
+                    }
+                }
+            }
+        }
+
+        window.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('touchstart', onPointerDown);
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start
+        initGame();
+    </script>
+</body>
+</html>
